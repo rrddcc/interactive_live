@@ -1,0 +1,6 @@
+[submodule "backend/vllm"]
+	path = backend/vllm
+	url = https://github.com/rrddcc/vllm
+[submodule "backend/llama.cpp"]
+	path = backend/llama.cpp
+	url = https://github.com/rrddcc/llama.cpp
