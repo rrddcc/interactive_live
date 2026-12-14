@@ -3,4 +3,5 @@
 	url = https://github.com/rrddcc/vllm
 [submodule "backend/llama.cpp"]
 	path = backend/llama.cpp
-	url = https://github.com/rrddcc/llama.cpp
+	url = https://github.com/rrddcc/llama.cpp.git
+	branch = main
