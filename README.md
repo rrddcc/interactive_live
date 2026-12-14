@@ -8,7 +8,8 @@ interactive_live
 ```
 * 安装python依赖(已安装则跳过)
 ```bash
-
+conda create -n live python=3.12
+conda activate live
 ```
 * 启动推理后端
 ```bash
@@ -31,6 +32,39 @@ http://127.0.0.1:8002
 ```
 
 ## vllm启动
+* 创建并安装python依赖(已安装则跳过),`vllm依赖torch 2.14`
+```bash
+conda create -n live python=3.12
+conda activate live
+pip install -r backend/vllm_server/requirements.txt
+```
+* 下载权重(已下载则跳过)
+```bash
+
+```
+* 下载并安装vllm
+```bash
+# 下载vllm
+git submodule update --init backend/vllm
+# 安装，可能会需要一些时间
+pip install -e backend/vllm --progress-bar on
+```
+* 启动`vllm`推理后端
+```bash
+python backend/vllm_server/server_stream_vllm.py \
+    ${CKPT} \
+    --port 8001
+```
+* 启动前端server。`--backend-url` 的端口必须和上面的 `--port` 相同
+```bash
+python server_realtime_interaction.py \
+  --port 8002 \
+  --backend-url ws://127.0.0.1:8001/v1/realtime
+```
+* 本地启动前端页面
+```bash
+http://127.0.0.1:8002
+```
 
 ## llama.cpp启动
 * 下载权重(已下载则跳过)
@@ -60,9 +94,10 @@ cmake --build backend/llama.cpp/build \
 ```
 * 安装python依赖(已安装则跳过)
 ```bash
-
+conda create -n live python=3.12
+conda activate live
 ```
-* 启动推理后端
+* 启动`llama.cpp`推理后端
 ```bash
 backend/llama.cpp/build/bin/llama-server \
     -m "$CKPT/gguf/model-bf16.gguf" \
@@ -79,7 +114,7 @@ backend/llama.cpp/build/bin/llama-server \
 * 启动前端server。`--backend-url` 的端口必须和上面的 `--port` 相同
 ```bash
 python server_realtime_interaction.py \
-  --port 8005 \
+  --port 8002 \
   --backend-url ws://127.0.0.1:8001/v1/realtime
 ```
 * 本地启动前端页面

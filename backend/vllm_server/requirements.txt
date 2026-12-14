@@ -1,0 +1,17 @@
+# Aligned with vLLM v0.34.0 Python deps:
+#   torch==2.14.0
+#   transformers>=5.16.1,<5.23.0
+#
+# Host here is CUDA toolkit 12.9 / driver 535, so use the CUDA 12.x wheel.
+# torch 2.14 has no cu129 build; official CUDA 12 option is cu126.
+# Do NOT use cu130 on this machine (needs NVIDIA driver >=580).
+#
+# Install:
+#   conda activate vllm_live
+#   pip install -r backend/vllm_server/requirements.txt
+--extra-index-url https://download.pytorch.org/whl/cu126
+--trusted-host download.pytorch.org
+
+torch==2.14.0+cu126
+transformers>=5.16.1,<5.23.0
+cmake>=3.26.1
