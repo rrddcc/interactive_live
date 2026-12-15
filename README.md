@@ -42,7 +42,7 @@ pip install -r backend/vllm_server/requirements.txt
 ```bash
 
 ```
-* 下载并安装vllm
+* 下载并安装vllm, `强烈推荐使用官方docker镜像里面去更新为当前提供的vllm，避免本地直接编译安装`
 ```bash
 # 下载vllm
 git submodule update --init backend/vllm

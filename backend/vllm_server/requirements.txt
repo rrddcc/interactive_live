@@ -1,17 +1,65 @@
-# Aligned with vLLM v0.34.0 Python deps:
-#   torch==2.14.0
-#   transformers>=5.16.1,<5.23.0
+# Aligned with vLLM v0.34.0+ Python / build deps (see documents/git/vllm
+# pyproject.toml [build-system] and requirements/build.txt).
 #
 # Host here is CUDA toolkit 12.9 / driver 535, so use the CUDA 12.x wheel.
 # torch 2.14 has no cu129 build; official CUDA 12 option is cu126.
 # Do NOT use cu130 on this machine (needs NVIDIA driver >=580).
 #
-# Install:
-#   conda activate vllm_live
+# System / conda (NOT pip — do not add gcc/gxx lines below):
+#   Editable CUDA build needs host GCC in [13, 14]:
+#     - vLLM/DeepGEMM need >=13 (C++20 <format>)
+#     - CUDA 12.9 nvcc rejects GCC >=15 (and -allow-unsupported-compiler
+#       is not enough for a full build)
+#   Host default is often GCC 11; in vllm_live prefer:
+#     conda install -c conda-forge 'gxx_linux-64=14.*' 'gcc_linux-64=14.*'
+#   Then:
+#     export CC=$CONDA_PREFIX/bin/x86_64-conda-linux-gnu-gcc
+#     export CXX=$CONDA_PREFIX/bin/x86_64-conda-linux-gnu-g++
+#     export CUDAHOSTCXX=$CXX
+#
+# Local FetchContent / submodule trees (skip slow GitHub; not pip deps):
+#   Required for minimal build: VLLM_CUTLASS_SRC_DIR, TRITON_KERNELS_SRC_DIR,
+#     VLLM_FLASH_ATTN_SRC_DIR
+#   Optional (only if building those exts): DEEPGEMM_SRC_DIR, FLASH_MLA_SRC_DIR,
+#     FLASH_KDA_SRC_DIR, DEEPSELECT_SRC_DIR — also populate empty cutlass
+#     submodules under those trees (symlink OK).
+#
+# Optional CUDA exts (FA3 / FlashMLA / FlashKDA / DeepSelect / DeepGEMM / …)
+# and Rust frontend (vllm-rs) are NOT required for realtime. Prefer:
+#   export VLLM_SKIP_OPTIONAL_CUDA_EXTS=1
+#   export VLLM_SKIP_RUST=1
+#   export MAX_JOBS=16 NVCC_THREADS=1   # pod memcg ~240GiB; -j=nproc OOMs
+#   export CMAKE_ARGS="-DCMAKE_C_COMPILER=$CC -DCMAKE_CXX_COMPILER=$CXX -DCMAKE_CUDA_HOST_COMPILER=$CXX -DFA3_ENABLED=OFF"
+# Keeps FA2 + core _C / MoE. Helper: ~/.grok/long-running-background-tasks/vllm_editable_install3.sh
+#
+# Install (after conda activate vllm_live + GCC 14 CC/CXX/CUDAHOSTCXX):
 #   pip install -r backend/vllm_server/requirements.txt
+#   # then editable vLLM — flags matter more than --progress-bar:
+#   pip install -e /path/to/vllm --no-build-isolation \
+#     --find-links /mnt/afs/randongchuan/src/vllm_wheels --progress-bar on
+
 --extra-index-url https://download.pytorch.org/whl/cu126
 --trusted-host download.pytorch.org
 
+# Runtime pins (v0.34.0-aligned)
 torch==2.14.0+cu126
+# Must be the cu126 wheel from download.pytorch.org — NOT stock PyPI
+# torchvision==0.29.2 (pulls CUDA-13 libs and breaks with: operator torchvision::nms does not exist)
+torchvision==0.29.1+cu126
+torchaudio==2.11.0+cu126
+# Do NOT install stock PyPI torchcodec==1.0.0 with cu126 torch — it needs
+# libnvrtc.so.13 / libcudart.so.13 and crashes on import. Audio realtime does
+# not need it; leave uninstalled, or use a cu126 build from pytorch.org if video
+# decode is required later.
 transformers>=5.16.1,<5.23.0
+
+# Build deps required for `pip install -e ... --no-build-isolation`
+# (mirrored from vllm pyproject.toml [build-system] / requirements/build.txt)
 cmake>=3.26.1
+ninja
+packaging>=24.2
+setuptools>=77.0.3,<81.0.0
+setuptools-scm>=8.0
+setuptools-rust>=1.9.0
+wheel
+jinja2>=3.1.6

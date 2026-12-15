@@ -18,17 +18,21 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Literal
 
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
 import numpy as np
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from transformers.feature_extraction_utils import BatchFeature
 
-from vllm_session import VLLMRuntime, VLLMStreamSession
+from backend.vllm_server.vllm_session import VLLMRuntime, VLLMStreamSession
 
 HOST = "0.0.0.0"
 PORT = 8001
 WORKERS = 1
-APP_IMPORT_PATH = "server_stream_vllm:app"
+APP_IMPORT_PATH = "backend.vllm_server.server_stream_vllm:app"
 MODEL_PATH_ENV = "STREAM_VAD_MISTRAL_125HZ_QWEN35_REALTIME_MODEL_PATH"
 IDLE_TIMEOUT_ENV = "STREAM_VAD_MISTRAL_125HZ_QWEN35_IDLE_TIMEOUT_SECONDS"
 GPU_MEMORY_UTILIZATION_ENV = (
@@ -584,6 +588,13 @@ if __name__ == "__main__":
     os.environ[MODEL_PATH_ENV] = str(args.model_path)
     os.environ[IDLE_TIMEOUT_ENV] = str(args.idle_timeout)
     os.environ[DEFAULT_MAX_TOKENS_ENV] = str(args.max_tokens)
+    # Keep repo root importable after exec → uvicorn re-imports the ASGI module.
+    existing = os.environ.get("PYTHONPATH", "")
+    os.environ["PYTHONPATH"] = (
+        str(_REPO_ROOT)
+        if not existing
+        else str(_REPO_ROOT) + os.pathsep + existing
+    )
     os.execv(
         sys.executable,
         [

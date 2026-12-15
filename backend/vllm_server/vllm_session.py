@@ -23,10 +23,16 @@ from vllm.inputs import TokensPrompt
 from vllm.sampling_params import RequestOutputKind, SamplingParams
 from vllm.v1.engine.async_llm import AsyncLLM
 
-from ..transformers import modeling_audio_encoder
-from ..transformers.configuration_stream_vad_mistral import StreamVADMistralQwen35Config
-from ..transformers.modeling_stream_vad_mistral import StreamVADMistralQwen35AudioAdapter
-from ..transformers.processing_stream_vad_mistral import StreamVADMistralQwen35Processor
+from backend.transformers import modeling_audio_encoder
+from backend.transformers.configuration_stream_vad_mistral import (
+    StreamVADMistralQwen35Config,
+)
+from backend.transformers.modeling_stream_vad_mistral import (
+    StreamVADMistralQwen35AudioAdapter,
+)
+from backend.transformers.processing_stream_vad_mistral import (
+    StreamVADMistralQwen35Processor,
+)
 
 NON_THINKING_PREFIX = "<think>\n\n</think>\n\n"
 
