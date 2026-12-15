@@ -306,14 +306,7 @@ class _EngineStep:
 
 
 class VLLMStreamSession:
-    """一条不结束的 vLLM 请求，外加这个连接自己的音频 cache。
-
-    音频 token 只走编码器。凑满一个模型 chunk 时才把攒好的 embedding 和本轮
-    prompt 作为同一次 StreamingInput 提交，避免每个 80ms token 都做一次空解码。
-    采样结果的最后一个 token（若不是 eos 再补一个 eos）会拼到下一轮 prompt
-    前面，用来延续 Qwen3.5 的 cache。
-    """
-
+    '''每80ms推理一次audio encoder, 每400ms完成一次llm推理得到输出'''
     def __init__(
         self,
         *,
@@ -323,6 +316,7 @@ class VLLMStreamSession:
         audio_lock: asyncio.Lock,
         system_prompt: str | None,
         max_new_tokens: int,
+        temperature: float = 0.0,
     ) -> None:
         self.engine = engine
         self.audio_frontend = audio_frontend
@@ -330,6 +324,7 @@ class VLLMStreamSession:
         self.audio_lock = audio_lock
         self.system_prompt = system_prompt or None
         self.max_new_tokens = max_new_tokens
+        self.temperature = float(temperature)
         self.request_id = f"stream-vad-{uuid.uuid4().hex}"
         self.audio_tokens_per_chunk = int(audio_frontend.config.audio_tokens_per_chunk)
 
@@ -352,7 +347,7 @@ class VLLMStreamSession:
         ignore_eos: bool = False,
     ) -> SamplingParams:
         return SamplingParams(
-            temperature=0.0,
+            temperature=self.temperature,
             max_tokens=max_tokens,
             ignore_eos=ignore_eos,
             stop_token_ids=None if ignore_eos else [self.eos_token_id],
@@ -675,6 +670,7 @@ class VLLMRuntime:
         *,
         instructions: str,
         max_new_tokens: int,
+        temperature: float = 0.0,
     ) -> tuple[StreamVADMistralQwen35Processor, VLLMStreamSession]:
         """每个连接一份波形状态；tokenizer 和特征提取器继续共享。"""
         processor = type(self.processor)(
@@ -695,6 +691,7 @@ class VLLMRuntime:
             audio_lock=self.audio_lock,
             system_prompt=instructions,
             max_new_tokens=max_new_tokens,
+            temperature=temperature,
         )
         return processor, session
 

@@ -22,6 +22,24 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+
+def _ensure_runtime_env() -> None:
+    """EngineCore/spawn 需要 conda 的 libstdc++（含 GLIBCXX_3.4.32）。
+
+    FlashInfer JIT 的 sampling.so 会链到该符号；系统 libstdc++ 只有到 3.4.30。
+    只改 LD_LIBRARY_PATH，不关 FlashInfer sampler。
+    """
+    conda_prefix = os.environ.get("CONDA_PREFIX")
+    if conda_prefix:
+        conda_lib = str(Path(conda_prefix) / "lib")
+        ld = os.environ.get("LD_LIBRARY_PATH", "")
+        parts = [p for p in ld.split(os.pathsep) if p]
+        if conda_lib not in parts:
+            os.environ["LD_LIBRARY_PATH"] = (conda_lib if not parts else conda_lib + os.pathsep + ld)
+
+
+_ensure_runtime_env()
+
 import numpy as np
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -110,6 +128,8 @@ class SessionSettings(BaseModel):
         strict=True,
     )
     instructions: str = ""
+    # 与 backend/base.py / server_realtime_interaction 的 llama.cpp 形 session 对齐。
+    temperature: float = Field(default=0.0, ge=0.0, le=2.0)
     # 按 token 编码，凑满一个模型 chunk 再采样。
     incremental_audio_prefill: Literal[True] = True
 
@@ -240,6 +260,7 @@ class RealtimeSession:
         self.processor, self.vllm = self.runtime.open_session(
             instructions=self.settings.instructions,
             max_new_tokens=self.settings.max_new_tokens_per_chunk,
+            temperature=self.settings.temperature,
         )
         self.updated = True
         await self.emit("session.updated", session=self.public_session())
@@ -585,6 +606,7 @@ app.add_api_websocket_route("/v1/realtime", _realtime_endpoint)
 
 if __name__ == "__main__":
     args = parse_args()
+    _ensure_runtime_env()
     os.environ[MODEL_PATH_ENV] = str(args.model_path)
     os.environ[IDLE_TIMEOUT_ENV] = str(args.idle_timeout)
     os.environ[DEFAULT_MAX_TOKENS_ENV] = str(args.max_tokens)
