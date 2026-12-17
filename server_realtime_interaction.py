@@ -14,10 +14,8 @@ import binascii
 import json
 import logging
 import re
-import uuid
 from contextlib import suppress
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Literal
 
@@ -25,6 +23,8 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from websockets.asyncio.client import ClientConnection, connect
+
+from backend.base import get_time_str, new_id
 
 
 HOST = "0.0.0.0"
@@ -63,19 +63,12 @@ DEFAULT_SYSTEM_PROMPT_PATH = FRONTEND_DIR / "default_system_prompt.md"
 logger = logging.getLogger("uvicorn.error")
 
 
-def new_id(prefix: str) -> str:
-    return f"{prefix}_{uuid.uuid4().hex}"
-
 def with_english_trailing_space(text: str) -> str:
     """chunk 文本以英文字母结尾时补一个空格，页面拼接后才不会把英文词粘在一起。"""
     if text and text[-1].isascii() and text[-1].isalpha():
         return text + " "
     return text
 
-def get_time_str() -> str:
-    """返回精确到毫秒的当前北京时间，如：2026:08:31:12:01:12:123"""
-    beijing_timezone = timezone(timedelta(hours=8))
-    return datetime.now(beijing_timezone).strftime("%Y:%m:%d:%H:%M:%S:%f")[:-3]
 
 @dataclass(frozen=True)
 class RealtimeConfig:
