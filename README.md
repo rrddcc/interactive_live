@@ -10,6 +10,7 @@ interactive_live
 ```bash
 conda create -n live python=3.12
 conda activate live
+pip install -r requirements.txt
 ```
 * 启动推理后端
 ```bash
@@ -36,7 +37,7 @@ http://127.0.0.1:8002
 ```bash
 conda create -n live python=3.12
 conda activate live
-pip install -r backend/vllm_server/requirements.txt
+pip install -r requirements.txt
 ```
 * 下载权重(已下载则跳过)
 ```bash
@@ -71,6 +72,12 @@ http://127.0.0.1:8002
 ```bash
 
 ```
+* 安装python依赖(已安装则跳过)
+```bash
+conda create -n live python=3.12
+conda activate live
+pip install -r requirements.txt
+```
 * 下载并编译llama.cpp
 ```bash
 # 下载llama.cpp
@@ -91,11 +98,6 @@ cmake -S backend/llama.cpp \
     -DCMAKE_CUDA_ARCHITECTURES="${CUDA_ARCH}"
 cmake --build backend/llama.cpp/build \
     --target llama-server -j"${JOBS}"
-```
-* 安装python依赖(已安装则跳过)
-```bash
-conda create -n live python=3.12
-conda activate live
 ```
 * 启动`llama.cpp`推理后端
 ```bash

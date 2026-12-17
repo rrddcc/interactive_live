@@ -1,29 +1,3 @@
-# Aligned with vLLM v0.34.0+ Python / build deps (see documents/git/vllm
-# pyproject.toml [build-system] and requirements/build.txt).
-#
-# Host here is CUDA toolkit 12.9 / driver 535, so use the CUDA 12.x wheel.
-# torch 2.14 has no cu129 build; official CUDA 12 option is cu126.
-# Do NOT use cu130 on this machine (needs NVIDIA driver >=580).
-#
-# System / conda (NOT pip — do not add gcc/gxx lines below):
-#   Editable CUDA build needs host GCC in [13, 14]:
-#     - vLLM/DeepGEMM need >=13 (C++20 <format>)
-#     - CUDA 12.9 nvcc rejects GCC >=15 (and -allow-unsupported-compiler
-#       is not enough for a full build)
-#   Host default is often GCC 11; in vllm_live prefer:
-#     conda install -c conda-forge 'gxx_linux-64=14.*' 'gcc_linux-64=14.*'
-#   Then:
-#     export CC=$CONDA_PREFIX/bin/x86_64-conda-linux-gnu-gcc
-#     export CXX=$CONDA_PREFIX/bin/x86_64-conda-linux-gnu-g++
-#     export CUDAHOSTCXX=$CXX
-#
-# Local FetchContent / submodule trees (skip slow GitHub; not pip deps):
-#   Required for minimal build: VLLM_CUTLASS_SRC_DIR, TRITON_KERNELS_SRC_DIR,
-#     VLLM_FLASH_ATTN_SRC_DIR
-#   Optional (only if building those exts): DEEPGEMM_SRC_DIR, FLASH_MLA_SRC_DIR,
-#     FLASH_KDA_SRC_DIR, DEEPSELECT_SRC_DIR — also populate empty cutlass
-#     submodules under those trees (symlink OK).
-#
 # Optional CUDA exts (FA3 / FlashMLA / FlashKDA / DeepSelect / DeepGEMM / …)
 # and Rust frontend (vllm-rs) are NOT required for realtime. Prefer:
 #   export VLLM_SKIP_OPTIONAL_CUDA_EXTS=1
@@ -63,3 +37,4 @@ setuptools-scm>=8.0
 setuptools-rust>=1.9.0
 wheel
 jinja2>=3.1.6
+accelerate

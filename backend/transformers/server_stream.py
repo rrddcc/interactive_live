@@ -280,6 +280,9 @@ class TransformersStreamSession:
                 torch.cuda.synchronize(self.device)
             started_at = time.perf_counter()
             past_length = self._cache_length()
+            # Do not pass cache_position into generate(): transformers 5.22 does not
+            # refresh a user-supplied cache_position across decode steps, which
+            # both misaligned RoPE and broke the audio_features drop guard.
             generation_kwargs = {
                 "input_ids": input_ids,
                 "attention_mask": torch.ones(
@@ -288,11 +291,6 @@ class TransformersStreamSession:
                     device=self.device,
                 ),
                 "past_key_values": self.text_cache,
-                "cache_position": torch.arange(
-                    past_length,
-                    past_length + input_ids.shape[1],
-                    device=self.device,
-                ),
                 "do_sample": self.temperature > 0,
                 "max_new_tokens": self.max_new_tokens,
                 "suppress_tokens": self.think_token_ids,

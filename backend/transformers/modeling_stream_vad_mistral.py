@@ -570,6 +570,7 @@ class StreamVADMistralQwen35ForConditionalGeneration(
         audio_features=None,
         feature_attention_mask=None,
         audio_feature_lengths=None,
+        is_first_iteration: bool | None = False,
         **kwargs,
     ):
         model_inputs = super().prepare_inputs_for_generation(
@@ -584,13 +585,15 @@ class StreamVADMistralQwen35ForConditionalGeneration(
             audio_features=audio_features,
             feature_attention_mask=feature_attention_mask,
             audio_feature_lengths=audio_feature_lengths,
+            is_first_iteration=is_first_iteration,
             **kwargs,
         )
-        if (
-            cache_position is not None
-            and cache_position.numel()
-            and cache_position[0] > 0
-        ):
+        # audio_features is custom and is NOT in transformers'
+        # MULTIMODAL_INPUTS_TO_DROP_OUTSIDE_PREFILL. The old cache_position[0]>0
+        # guard also fails: generate() does not refresh a user-supplied
+        # cache_position, so decode steps still saw the prompt-length tensor
+        # starting at 0 and kept injecting audio into a 1-token step.
+        if not is_first_iteration and use_cache:
             model_inputs["input_features"] = None
             model_inputs["audio_features"] = None
             model_inputs["feature_attention_mask"] = None
