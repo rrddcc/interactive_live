@@ -1,4 +1,4 @@
-"""交互服务：麦克风 PCM 转给推理服务，回复文本送给页面，配置了豆包时再送给 TTS。
+"""交互服务：麦克风 PCM 转给推理服务，回复文本送给页面。
 
 推理地址用 ``--backend-url``，端口必须和推理服务的 ``--port`` 一致。
 默认 ``ws://127.0.0.1:8001/v1/realtime``。
@@ -13,7 +13,6 @@ import base64
 import binascii
 import json
 import logging
-import os
 import re
 import uuid
 from contextlib import suppress
@@ -26,21 +25,6 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from websockets.asyncio.client import ClientConnection, connect
-
-if os.getenv("TTS_APP_ID", "").strip() and os.getenv("TTS_TOKEN", "").strip():
-    from tts.doubao.realtime_tts import (
-        TTS_AUDIO_FORMAT,
-        TTS_SAMPLE_RATE,
-        VolcengineTTSClient as RealtimeTTSClient,
-        VolcengineTTSConfig as RealtimeTTSConfig,
-        VolcengineTTSSession as RealtimeTTSSession,
-    )
-else:
-    TTS_AUDIO_FORMAT = None
-    TTS_SAMPLE_RATE = None
-    RealtimeTTSClient = None
-    RealtimeTTSConfig = None
-    RealtimeTTSSession = None
 
 
 HOST = "0.0.0.0"
@@ -95,14 +79,11 @@ def get_time_str() -> str:
 
 @dataclass(frozen=True)
 class RealtimeConfig:
-    tts: Any = None
     backend_url: str = ASR_URL
     idle_timeout: float = IDLE_TIMEOUT_SECONDS
 
 
-DEFAULT_CONFIG = RealtimeConfig(
-    tts=RealtimeTTSConfig() if RealtimeTTSConfig is not None else None,
-)
+DEFAULT_CONFIG = RealtimeConfig()
 
 
 class SessionSettings(BaseModel):
@@ -161,21 +142,20 @@ class RealtimeSession:
 
         self.backend: ClientConnection | None = None
         self.backend_send_lock = asyncio.Lock()
-        self.tts = RealtimeTTSClient(config.tts) if config.tts is not None else None
         # 流式接收asr内容task
         self.asr_receiver_task: asyncio.Task[None] | None = None
         # 保存去除控制token后的speaker token和正文
         self.asr_text: list[str] = []
         # interaction模型当前输出内容属于ASR还是回复，处理流式返回的asr内容
         self.asr_output_target: Literal["asr", "response"] | None = None
-        # 交互模型自己产出的回复文本；run_tts 从这里取走再发给前端和 TTS
+        # 交互模型自己产出的回复文本；run_response 从这里取走再发给前端
         self.response_queue: asyncio.Queue[str | None] = asyncio.Queue()
         # <BACKCHANNEL> 短应答进行中：不占说话权、不写入对话历史
         self.backchannel_active = False
 
         # 响应的次数索引，用于过期历史信息，实现打断
         self.response_epoch = 0
-        # START_LISTEN 之后 TTS 可能还在播。必须按顺序看到
+        # START_LISTEN 之后上一轮回复可能还在推送。必须按顺序看到
         # <speaker_x>、用户文本、<CONTINUE_LISTEN> 才取消一次。
         # 0 空，1 已见 speaker，2 已见 speaker 和文本。
         self.listen_playback_open = False
@@ -275,15 +255,9 @@ class RealtimeSession:
         self.initializing = True
         try:
             try:
-                async with asyncio.TaskGroup() as task_group:
-                    task_group.create_task(self.connect_backend(asr_settings))
-                    if self.tts is not None:
-                        task_group.create_task(self.tts.connect())
+                await self.connect_backend(asr_settings)
             except BaseException:
-                closers = [self.close_backend()]
-                if self.tts is not None:
-                    closers.append(self.tts.close())
-                await asyncio.gather(*closers, return_exceptions=True)
+                await self.close_backend()
                 raise
         finally:
             self.initializing = False
@@ -295,11 +269,11 @@ class RealtimeSession:
 
     def public_session(self) -> dict[str, Any]:
         '''返回当前session信息'''
-        session = {
+        return {
             "id": self.id,
             "object": "realtime.session",
             "model": "none",
-            "output_modalities": ["text"] if self.tts is None else ["text", "audio"],
+            "output_modalities": ["text"],
             "audio_type": self.settings.audio_type,
             "input_audio_format": self.settings.input_audio_format,
             "input_audio_sample_rate": self.settings.sample_rate,
@@ -308,11 +282,6 @@ class RealtimeSession:
             "max_tokens": self.settings.max_tokens,
             "idle_timeout": self.config.idle_timeout,
         }
-        if self.tts is not None:
-            session["output_audio_format"] = TTS_AUDIO_FORMAT
-            session["output_audio_sample_rate"] = TTS_SAMPLE_RATE
-            session["voice"] = self.config.tts.speaker
-        return session
 
     async def handle_client_event(self, payload: dict[str, Any]) -> None:
         '''处理收到的文本信息，可能是base64 audio，也可能是text信息'''
@@ -438,7 +407,7 @@ class RealtimeSession:
         await self.handle_interaction_asr_delta(response_id, event, delta)
     
     def _finish_backchannel_if_active(self) -> None:
-        '''结束当前 backchannel 文本流，让 TTS session 收尾'''
+        '''结束当前 backchannel 文本流'''
         if not self.backchannel_active:
             return
         self.append_response(None)
@@ -479,7 +448,7 @@ class RealtimeSession:
                     )
                 if part == BACKCHANNEL:
                     self.barge_pattern = 0
-                    await self._begin_tts_response(backchannel=True)
+                    await self._begin_response(backchannel=True)
                     self.asr_output_target = "response"
                     self.backchannel_active = True
                     continue
@@ -549,7 +518,7 @@ class RealtimeSession:
         return "\n".join(lines)
 
     async def maybe_cancel_playback(self, response_id: str) -> None:
-        '''刚按顺序见过 <speaker_x> 和用户文本，这个 <CONTINUE_LISTEN> 才停播。'''
+        '''刚按顺序见过 <speaker_x> 和用户文本，这个 <CONTINUE_LISTEN> 才打断当前回复。'''
         if not self.listen_playback_open or self.playback_cancel_sent:
             return
         if self.barge_pattern != 2:
@@ -589,10 +558,10 @@ class RealtimeSession:
                     "conversation.item.input_audio_transcription.completed",
                     transcript=transcript,
                 )
-                await self._begin_tts_response(backchannel=False)
+                await self._begin_response(backchannel=False)
 
-    async def _begin_tts_response(self, *, backchannel: bool) -> None:
-        '''停掉上一轮，再开一轮 TTS。backchannel 不占说话权。'''
+    async def _begin_response(self, *, backchannel: bool) -> None:
+        '''停掉上一轮，再开一轮文本回复。backchannel 不占说话权。'''
         await self.cancel_active_response("backchannel" if backchannel else "superseded")
         self.response_epoch += 1
         response_id = new_id("resp")
@@ -615,11 +584,11 @@ class RealtimeSession:
             response=response,
         )
         self.active_response_task = asyncio.create_task(
-            self.run_tts(response_id, self.response_epoch, backchannel=backchannel)
+            self.run_response(response_id, self.response_epoch, backchannel=backchannel)
         )
 
     async def cancel_active_response(self, reason: str) -> None:
-        '''打断当前 TTS。没有进行中的回复时不增加 epoch。'''
+        '''打断当前回复。没有进行中的回复时不增加 epoch。'''
         self.backchannel_active = False
         self.clear_response()
         task = self.active_response_task
@@ -646,27 +615,19 @@ class RealtimeSession:
         if running:
             await asyncio.sleep(0)
 
-    async def run_tts(
+    async def run_response(
         self,
         response_id: str,
         epoch: int,
         *,
         backchannel: bool = False,
     ) -> None:
-        '''消费交互模型的回复文本，推给前端并送给 TTS。backchannel=True 时只播短应答'''
+        '''消费交互模型的回复文本并推给前端。backchannel=True 时只推短应答'''
         output_item_id = new_id("item")
         # 保存全部返回的text
         text_parts: list[str] = []
         token_index = 0
-        audio_task: asyncio.Task[None] | None = None
-        tts_session: Any = None
         try:
-            if self.tts is not None:
-                tts_session = await self.tts.start_session()
-                audio_task = asyncio.create_task(
-                    self.forward_tts_audio(tts_session, response_id, epoch)
-                )
-            # start_session 期间到达的文本留在当时的队列里，这里再绑定
             response_queue = self.response_queue
             while True:
                 delta = await response_queue.get()
@@ -687,12 +648,6 @@ class RealtimeSession:
                     delta=delta,
                 )
                 token_index += 1
-                if tts_session is not None:
-                    await tts_session.send_text(delta)
-            if tts_session is not None:
-                await tts_session.finish()
-                if audio_task is not None:
-                    await audio_task
             if epoch != self.response_epoch:
                 raise asyncio.CancelledError
 
@@ -701,12 +656,6 @@ class RealtimeSession:
                 "response.output_text.done", response_epoch=epoch,
                 response_id=response_id, item_id=output_item_id, text=text,
             )
-            if tts_session is not None:
-                await self.emit(
-                    "response.output_audio.done", response_epoch=epoch,
-                    response_id=response_id, format=TTS_AUDIO_FORMAT,
-                    sample_rate=TTS_SAMPLE_RATE,
-                )
             await self.emit(
                 "response.done",
                 response_epoch=epoch,
@@ -717,12 +666,8 @@ class RealtimeSession:
                 },
             )
         except asyncio.CancelledError:
-            if tts_session is not None:
-                await tts_session.cancel()
             raise
         except Exception as error:
-            if tts_session is not None:
-                await tts_session.cancel()
             logger.exception(f"实时响应失败：session_id={self.id} response_id={response_id}")
             if epoch == self.response_epoch:
                 await self.emit_error(
@@ -739,36 +684,9 @@ class RealtimeSession:
                     },
                 )
         finally:
-            if audio_task is not None and not audio_task.done():
-                audio_task.cancel()
-                with suppress(asyncio.CancelledError, Exception):
-                    await audio_task
             current_task = asyncio.current_task()
             if self.active_response_task is current_task:
                 self.active_response_task = None
-
-    async def forward_tts_audio(
-        self,
-        tts_session: "RealtimeTTSSession",
-        response_id: str,
-        epoch: int,
-    ) -> None:
-        '''持续获取tts返回的audio信息并发送到客户端'''
-        audio_index = 0
-        # 流式yield读取
-        async for audio in tts_session.audio_chunks():
-            if epoch != self.response_epoch:
-                raise asyncio.CancelledError
-            await self.emit(
-                "response.output_audio.delta",
-                response_epoch=epoch,
-                response_id=response_id,
-                audio_index=audio_index,
-                audio=base64.b64encode(audio).decode("ascii"),
-                format=TTS_AUDIO_FORMAT,
-                sample_rate=TTS_SAMPLE_RATE,
-            )
-            audio_index += 1
 
     async def run_writer(self) -> None:
         '''将队列里面的消息发送给client'''
@@ -851,13 +769,10 @@ class RealtimeSession:
             self.asr_receiver_task.cancel()
             with suppress(asyncio.CancelledError, Exception):
                 await self.asr_receiver_task
-        closers = [self.close_backend()]
-        if self.tts is not None:
-            closers.append(self.tts.close())
-        results = await asyncio.gather(*closers, return_exceptions=True)
-        for result in results:
-            if isinstance(result, BaseException):
-                logger.warning(f"实时上游关闭失败：session_id={self.id} error={result!r}")
+        try:
+            await self.close_backend()
+        except BaseException as result:
+            logger.warning(f"实时上游关闭失败：session_id={self.id} error={result!r}")
         logger.info(f"Realtime session closed: session_id={self.id} reason={self.close_reason}")
 
 
@@ -926,7 +841,7 @@ async def realtime_endpoint(websocket: WebSocket) -> None:
                     await task
 
 
-app = FastAPI(title="StreamVAD ASR + LLM + TTS Realtime Server")
+app = FastAPI(title="StreamVAD ASR + LLM Realtime Server")
 app.add_api_route("/", frontend, methods=["GET"], include_in_schema=False)
 app.add_api_route(
     "/prompt-options", prompt_options, methods=["GET"], include_in_schema=False,
@@ -939,7 +854,7 @@ if __name__ == "__main__":
     import argparse
     import uvicorn
 
-    parser = argparse.ArgumentParser(description="Start the ASR + LLM + TTS realtime server.")
+    parser = argparse.ArgumentParser(description="Start the ASR + LLM realtime server.")
     parser.add_argument("--host", default=HOST, help=f"Listen host (default: {HOST})")
     parser.add_argument("--port", type=int, default=PORT, help=f"Listen port (default: {PORT})")
     parser.add_argument(
@@ -949,7 +864,6 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
     DEFAULT_CONFIG = RealtimeConfig(
-        tts=DEFAULT_CONFIG.tts,
         backend_url=args.backend_url,
         idle_timeout=DEFAULT_CONFIG.idle_timeout,
     )
