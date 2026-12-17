@@ -38,3 +38,4 @@ setuptools-rust>=1.9.0
 wheel
 jinja2>=3.1.6
 accelerate
+modelscope>=1.18.1

@@ -139,12 +139,20 @@ class BaseBackend:
         response_id = new_id("resp")
         token_ids = list(result.token_ids)
         if result.text or token_ids:
+            timing: dict[str, float] = {}
+            inference_ms = getattr(result, "inference_ms", None)
+            prefill_ms = getattr(result, "prefill_ms", None)
+            if inference_ms is not None:
+                timing["inference_ms"] = float(inference_ms)
+            if prefill_ms is not None:
+                timing["prefill_ms"] = float(prefill_ms)
             await self.emit(
                 "response.output_text.delta",
                 response_id=response_id,
                 token_id=token_ids[0] if len(token_ids) == 1 else None,
                 delta=result.text,
                 token_ids=token_ids,
+                **timing,
             )
         await self.emit(
             "response.output_text.done",
