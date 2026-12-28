@@ -24,9 +24,9 @@ from fastapi import FastAPI, WebSocket
 from transformers.feature_extraction_utils import BatchFeature
 
 from ..base import BaseBackend, logger, mount_realtime, parse_serve_args, run_session
-from .configuration_stream_vad_mistral import StreamVADMistralQwen35Config
-from .modeling_stream_vad_mistral import StreamVADMistralQwen35ForConditionalGeneration
-from .processing_stream_vad_mistral import StreamVADMistralQwen35Processor
+from .configuration_SenseNovaLive import SenseNovaLiveConfig
+from .modeling_SenseNovaLive import SenseNovaLiveForConditionalGeneration
+from .processing_SenseNovaLive import SenseNovaLiveProcessor
 
 NON_THINKING_PREFIX = "<think>\n\n</think>\n\n"
 THINK_TOKENS = ("<think>", "</think>")
@@ -49,7 +49,7 @@ def strip_non_thinking_prefix(prompt: str) -> str:
 
 
 def build_audio_turn_ids(
-    processor: StreamVADMistralQwen35Processor,
+    processor: SenseNovaLiveProcessor,
     *,
     audio_token_count: int,
     system_prompt: str | None,
@@ -107,8 +107,8 @@ def build_audio_turn_ids(
 
 
 def audio_chunk_num_samples(
-    processor: StreamVADMistralQwen35Processor,
-    config: StreamVADMistralQwen35Config,
+    processor: SenseNovaLiveProcessor,
+    config: SenseNovaLiveConfig,
 ) -> int:
     audio_tokens_per_chunk = getattr(config, "audio_tokens_per_chunk", None)
     if (
@@ -143,8 +143,8 @@ class TransformersStreamSession:
     def __init__(
         self,
         *,
-        model: StreamVADMistralQwen35ForConditionalGeneration,
-        processor: StreamVADMistralQwen35Processor,
+        model: SenseNovaLiveForConditionalGeneration,
+        processor: SenseNovaLiveProcessor,
         device: torch.device,
         gpu_lock: asyncio.Lock,
         system_prompt: str | None,
@@ -353,8 +353,8 @@ class TransformersStreamSession:
 
 
 def _clone_processor(
-    processor: StreamVADMistralQwen35Processor,
-) -> StreamVADMistralQwen35Processor:
+    processor: SenseNovaLiveProcessor,
+) -> SenseNovaLiveProcessor:
     return type(processor)(
         feature_extractor=processor.feature_extractor,
         tokenizer=processor.tokenizer,
@@ -373,9 +373,9 @@ class TransformersRuntime:
         self,
         *,
         model_path: Path,
-        model: StreamVADMistralQwen35ForConditionalGeneration,
-        config: StreamVADMistralQwen35Config,
-        processor: StreamVADMistralQwen35Processor,
+        model: SenseNovaLiveForConditionalGeneration,
+        config: SenseNovaLiveConfig,
+        processor: SenseNovaLiveProcessor,
         audio_tokens_per_chunk: int,
         audio_chunk_samples: int,
     ) -> None:
@@ -396,11 +396,11 @@ class TransformersRuntime:
         torch_device = torch.device(device)
         if torch_device.type == "cuda" and not torch.cuda.is_available():
             raise RuntimeError(f"{torch_device}不可用")
-        config = StreamVADMistralQwen35Config.from_pretrained(
+        config = SenseNovaLiveConfig.from_pretrained(
             model_path,
             local_files_only=True,
         )
-        processor = StreamVADMistralQwen35Processor.from_pretrained(
+        processor = SenseNovaLiveProcessor.from_pretrained(
             model_path,
             local_files_only=True,
             trust_remote_code=True,
@@ -412,7 +412,7 @@ class TransformersRuntime:
                 "processor_config.json audio_tokens_per_chunk="
                 f"{processor.audio_tokens_per_chunk!r}"
             )
-        model = StreamVADMistralQwen35ForConditionalGeneration.from_pretrained(
+        model = SenseNovaLiveForConditionalGeneration.from_pretrained(
             model_path,
             config=config,
             dtype=getattr(torch, dtype),
@@ -436,7 +436,7 @@ class TransformersRuntime:
         instructions: str,
         max_new_tokens: int,
         temperature: float,
-    ) -> tuple[StreamVADMistralQwen35Processor, TransformersStreamSession]:
+    ) -> tuple[SenseNovaLiveProcessor, TransformersStreamSession]:
         processor = _clone_processor(self.processor)
         processor.start_audio_stream(self.config, audio_tokens_per_step=1)
         session = TransformersStreamSession(
@@ -452,7 +452,7 @@ class TransformersRuntime:
 
     async def _features_for_one_chunk(
         self,
-        processor: StreamVADMistralQwen35Processor,
+        processor: SenseNovaLiveProcessor,
     ) -> list[BatchFeature]:
         """静音补到能切出一个模型 chunk。首窗还要 STFT 的右侧重叠。"""
         extra = int(processor.feature_extractor.win_length)
@@ -601,14 +601,14 @@ async def _realtime_endpoint(websocket: WebSocket) -> None:
 
 
 app = FastAPI(
-    title="StreamVADMistralQwen35 Realtime Server",
+    title="SenseNova-Live Realtime Server",
     lifespan=_lifespan,
 )
 mount_realtime(app, _realtime_endpoint)
 
 
 def main() -> None:
-    args = parse_serve_args("Start the StreamVADMistralQwen35 realtime server.")
+    args = parse_serve_args("Start the SenseNova-Live realtime server.")
     import uvicorn
 
     uvicorn.run(

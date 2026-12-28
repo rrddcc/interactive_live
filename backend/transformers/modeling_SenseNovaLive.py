@@ -17,8 +17,8 @@ from transformers.modeling_utils import PreTrainedModel
 from transformers.processing_utils import Unpack
 from transformers.utils import TransformersKwargs, auto_docstring, torch_compilable_check
 
-from .configuration_stream_vad_mistral import (
-    StreamVADMistralQwen35Config,
+from .configuration_SenseNovaLive import (
+    SenseNovaLiveConfig,
 )
 from .modeling_audio_encoder import (
     VoxtralRealtimeEncoder,
@@ -239,10 +239,10 @@ def _gather_audio_feature_batch(
     return batch_features.contiguous()
 
 
-class StreamVADMistralQwen35AudioAdapter(nn.Module):
+class SenseNovaLiveAudioAdapter(nn.Module):
     """Convert the 25 Hz audio encoder states into 12.5 Hz Qwen3.5 token embeddings."""
 
-    def __init__(self, config: StreamVADMistralQwen35Config):
+    def __init__(self, config: SenseNovaLiveConfig):
         super().__init__()
         self.downsample_factor = config.audio_adapter_downsample_factor
         self.linear_1 = nn.Linear(
@@ -283,10 +283,10 @@ class StreamVADMistralQwen35AudioAdapter(nn.Module):
 @dataclass
 @auto_docstring(
     custom_intro="""
-    Output type for the audio-only StreamVAD Mistral + Qwen3.5 model.
+    Output type for the audio-only SenseNova-Live + Qwen3.5 model.
     """
 )
-class StreamVADMistralQwen35CausalLMOutputWithPast(ModelOutput):
+class SenseNovaLiveCausalLMOutputWithPast(ModelOutput):
     loss: torch.FloatTensor | None = None
     logits: torch.FloatTensor | None = None
     past_key_values: Cache | None = None
@@ -294,14 +294,14 @@ class StreamVADMistralQwen35CausalLMOutputWithPast(ModelOutput):
     attentions: tuple[torch.FloatTensor] | None = None
 
 
-class StreamVADMistralQwen35ForConditionalGeneration(
+class SenseNovaLiveForConditionalGeneration(
     PreTrainedModel,
     GenerationMixin,
 ):
     """Qwen3.5 causal LM with Voxtral audio embeddings injected as tokens."""
 
-    config_class = StreamVADMistralQwen35Config
-    config: StreamVADMistralQwen35Config
+    config_class = SenseNovaLiveConfig
+    config: SenseNovaLiveConfig
     base_model_prefix = "model"
     input_modalities = ("audio", "text")
     main_input_name = "input_ids"
@@ -314,10 +314,10 @@ class StreamVADMistralQwen35ForConditionalGeneration(
     _no_split_modules = ["Qwen3_5DecoderLayer", "VoxtralRealtimeEncoder"]
     _tied_weights_keys = {"lm_head.weight": "model.embed_tokens.weight"}
 
-    def __init__(self, config: StreamVADMistralQwen35Config):
+    def __init__(self, config: SenseNovaLiveConfig):
         super().__init__(config)
         self.audio_tower = VoxtralRealtimeEncoder._from_config(config.audio_config)
-        self.audio_adapter = StreamVADMistralQwen35AudioAdapter(config)
+        self.audio_adapter = SenseNovaLiveAudioAdapter(config)
         self.model = Qwen3_5TextModel._from_config(config.text_config)
         self.vocab_size = config.text_config.vocab_size
         self.lm_head = nn.Linear(
@@ -486,7 +486,7 @@ class StreamVADMistralQwen35ForConditionalGeneration(
         cache_position: torch.LongTensor | None = None,
         logits_to_keep: int | torch.Tensor = 0,
         **kwargs: Unpack[TransformersKwargs],
-    ) -> StreamVADMistralQwen35CausalLMOutputWithPast:
+    ) -> SenseNovaLiveCausalLMOutputWithPast:
         if (input_ids is None) == (inputs_embeds is None):
             raise ValueError(
                 "Specify exactly one of input_ids or inputs_embeds."
@@ -549,7 +549,7 @@ class StreamVADMistralQwen35ForConditionalGeneration(
                 **kwargs,
             )
 
-        return StreamVADMistralQwen35CausalLMOutputWithPast(
+        return SenseNovaLiveCausalLMOutputWithPast(
             loss=loss,
             logits=logits,
             past_key_values=outputs.past_key_values,
@@ -601,22 +601,8 @@ class StreamVADMistralQwen35ForConditionalGeneration(
         return model_inputs
 
 
-# Compatibility aliases keep the copied scripts readable while all registered
-# class/model names remain Qwen35-specific.
-StreamVADMistralAudioAdapter = StreamVADMistralQwen35AudioAdapter
-StreamVADMistralCausalLMOutputWithPast = (
-    StreamVADMistralQwen35CausalLMOutputWithPast
-)
-StreamVADMistralForConditionalGeneration = (
-    StreamVADMistralQwen35ForConditionalGeneration
-)
-
-
 __all__ = [
-    "StreamVADMistralAudioAdapter",
-    "StreamVADMistralCausalLMOutputWithPast",
-    "StreamVADMistralForConditionalGeneration",
-    "StreamVADMistralQwen35AudioAdapter",
-    "StreamVADMistralQwen35CausalLMOutputWithPast",
-    "StreamVADMistralQwen35ForConditionalGeneration",
+    "SenseNovaLiveAudioAdapter",
+    "SenseNovaLiveCausalLMOutputWithPast",
+    "SenseNovaLiveForConditionalGeneration",
 ]

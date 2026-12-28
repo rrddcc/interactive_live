@@ -2,7 +2,7 @@
 # Copyright 2025 Mistral AI and the HuggingFace Inc. team.
 # Licensed under the Apache License, Version 2.0.
 
-"""Configuration for the audio-only StreamVAD Mistral + Qwen3.5 model."""
+"""Configuration for the audio-only SenseNova-Live + Qwen3.5 model."""
 
 from transformers.configuration_utils import PreTrainedConfig
 
@@ -10,10 +10,10 @@ from .configuration_audio_encoder import VoxtralRealtimeEncoderConfig
 from .configuration_llm import Qwen3_5TextConfig
 
 
-class StreamVADMistralQwen35Config(PreTrainedConfig):
+class SenseNovaLiveConfig(PreTrainedConfig):
     """Compose the Voxtral realtime audio encoder and Qwen3.5 text decoder."""
 
-    model_type = "stream_vad_25hz_mistral_125hz_qwen35"
+    model_type = "SenseNovaLive"
     attribute_map = {"audio_token_id": "audio_token_index"}
     sub_configs = {
         "audio_config": VoxtralRealtimeEncoderConfig,
@@ -115,9 +115,4 @@ class StreamVADMistralQwen35Config(PreTrainedConfig):
         return self.text_config
 
 
-# Backward-compatible import alias inside the copied directory. Checkpoints
-# and AutoConfig registration always use the Qwen35-specific class/model_type.
-StreamVADMistralConfig = StreamVADMistralQwen35Config
-
-
-__all__ = ["StreamVADMistralConfig", "StreamVADMistralQwen35Config"]
+__all__ = ["SenseNovaLiveConfig"]

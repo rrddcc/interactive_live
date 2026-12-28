@@ -24,14 +24,14 @@ from vllm.sampling_params import RequestOutputKind, SamplingParams
 from vllm.v1.engine.async_llm import AsyncLLM
 
 from backend.transformers import modeling_audio_encoder
-from backend.transformers.configuration_stream_vad_mistral import (
-    StreamVADMistralQwen35Config,
+from backend.transformers.configuration_SenseNovaLive import (
+    SenseNovaLiveConfig,
 )
-from backend.transformers.modeling_stream_vad_mistral import (
-    StreamVADMistralQwen35AudioAdapter,
+from backend.transformers.modeling_SenseNovaLive import (
+    SenseNovaLiveAudioAdapter,
 )
-from backend.transformers.processing_stream_vad_mistral import (
-    StreamVADMistralQwen35Processor,
+from backend.transformers.processing_SenseNovaLive import (
+    SenseNovaLiveProcessor,
 )
 
 NON_THINKING_PREFIX = "<think>\n\n</think>\n\n"
@@ -60,17 +60,17 @@ VoxtralRealtimeEncoder = modeling_audio_encoder.VoxtralRealtimeEncoder
 
 
 @dataclass
-class StreamVADAudioState:
+class SenseNovaLiveAudioState:
     """这个 WebSocket 自己的音频 cache，不和别的连接共享。"""
     past_key_values: Any = None
     padding_cache: Any = None
 
 
-class StreamVADAudioFrontend(nn.Module):
+class SenseNovaLiveAudioFrontend(nn.Module):
     """只加载 audio tower 和 adapter。"""
     def __init__(
         self,
-        config: StreamVADMistralQwen35Config,
+        config: SenseNovaLiveConfig,
         *,
         dtype: torch.dtype,
     ) -> None:
@@ -81,7 +81,7 @@ class StreamVADAudioFrontend(nn.Module):
         torch.set_default_dtype(dtype)
         try:
             self.audio_tower = VoxtralRealtimeEncoder._from_config(config.audio_config)
-            self.audio_adapter = StreamVADMistralQwen35AudioAdapter(config)
+            self.audio_adapter = SenseNovaLiveAudioAdapter(config)
         finally:
             torch.set_default_dtype(previous_dtype)
 
@@ -92,9 +92,9 @@ class StreamVADAudioFrontend(nn.Module):
         *,
         device: str | torch.device,
         dtype: torch.dtype,
-    ) -> StreamVADAudioFrontend:
+    ) -> SenseNovaLiveAudioFrontend:
         model_path = Path(model_path)
-        config = StreamVADMistralQwen35Config.from_pretrained(
+        config = SenseNovaLiveConfig.from_pretrained(
             model_path,
             local_files_only=True,
         )
@@ -154,7 +154,7 @@ class StreamVADAudioFrontend(nn.Module):
     def encode(
         self,
         inputs: BatchFeature,
-        state: StreamVADAudioState,
+        state: SenseNovaLiveAudioState,
     ) -> torch.Tensor:
         """编码一段续写音频，并写回这个 session 的 cache。"""
         outputs = self.audio_tower(
@@ -197,7 +197,7 @@ def strip_non_thinking_prefix(prompt: str) -> str:
 
 
 def build_audio_turn_ids(
-    processor: StreamVADMistralQwen35Processor,
+    processor: SenseNovaLiveProcessor,
     *,
     audio_token_count: int,
     system_prompt: str | None,
@@ -255,8 +255,8 @@ def build_audio_turn_ids(
 
 
 def audio_chunk_num_samples(
-    processor: StreamVADMistralQwen35Processor,
-    config: StreamVADMistralQwen35Config,
+    processor: SenseNovaLiveProcessor,
+    config: SenseNovaLiveConfig,
 ) -> int:
     """一个模型音频 chunk 对应多少个波形采样点。"""
     audio_tokens_per_chunk = getattr(config, "audio_tokens_per_chunk", None)
@@ -311,8 +311,8 @@ class VLLMStreamSession:
         self,
         *,
         engine: AsyncLLM,
-        audio_frontend: StreamVADAudioFrontend,
-        processor: StreamVADMistralQwen35Processor,
+        audio_frontend: SenseNovaLiveAudioFrontend,
+        processor: SenseNovaLiveProcessor,
         audio_lock: asyncio.Lock,
         system_prompt: str | None,
         max_new_tokens: int,
@@ -325,10 +325,10 @@ class VLLMStreamSession:
         self.system_prompt = system_prompt or None
         self.max_new_tokens = max_new_tokens
         self.temperature = float(temperature)
-        self.request_id = f"stream-vad-{uuid.uuid4().hex}"
+        self.request_id = f"SenseNova-Live-{uuid.uuid4().hex}"
         self.audio_tokens_per_chunk = int(audio_frontend.config.audio_tokens_per_chunk)
 
-        self.audio_state = StreamVADAudioState()
+        self.audio_state = SenseNovaLiveAudioState()
         self.pending_ids: list[int] = []
         self.buffered_tokens = 0
         self._audio_embeddings: list[torch.Tensor] = []
@@ -552,7 +552,7 @@ class VLLMStreamSession:
 
     async def close(self) -> None:
         """停掉这条 vLLM 请求，丢掉音频 cache。"""
-        self.audio_state = StreamVADAudioState()
+        self.audio_state = SenseNovaLiveAudioState()
         self.pending_ids = []
         self._audio_embeddings.clear()
         self.buffered_tokens = 0
@@ -599,9 +599,9 @@ class VLLMRuntime:
         self,
         *,
         model_path: Path,
-        config: StreamVADMistralQwen35Config,
-        processor: StreamVADMistralQwen35Processor,
-        audio_frontend: StreamVADAudioFrontend,
+        config: SenseNovaLiveConfig,
+        processor: SenseNovaLiveProcessor,
+        audio_frontend: SenseNovaLiveAudioFrontend,
         engine: AsyncLLM,
         audio_tokens_per_chunk: int,
         audio_chunk_samples: int,
@@ -627,11 +627,11 @@ class VLLMRuntime:
         dtype: str,
         gpu_memory_utilization: float,
     ) -> VLLMRuntime:
-        config = StreamVADMistralQwen35Config.from_pretrained(
+        config = SenseNovaLiveConfig.from_pretrained(
             model_path,
             local_files_only=True,
         )
-        processor = StreamVADMistralQwen35Processor.from_pretrained(
+        processor = SenseNovaLiveProcessor.from_pretrained(
             model_path,
             local_files_only=True,
             trust_remote_code=True,
@@ -644,7 +644,7 @@ class VLLMRuntime:
                 f"{processor.audio_tokens_per_chunk!r}"
             )
         samples = audio_chunk_num_samples(processor, config)
-        frontend = StreamVADAudioFrontend.from_pretrained(
+        frontend = SenseNovaLiveAudioFrontend.from_pretrained(
             model_path,
             device=device,
             dtype=getattr(torch, dtype),
@@ -671,7 +671,7 @@ class VLLMRuntime:
         instructions: str,
         max_new_tokens: int,
         temperature: float = 0.0,
-    ) -> tuple[StreamVADMistralQwen35Processor, VLLMStreamSession]:
+    ) -> tuple[SenseNovaLiveProcessor, VLLMStreamSession]:
         """每个连接一份波形状态；tokenizer 和特征提取器继续共享。"""
         processor = type(self.processor)(
             feature_extractor=self.processor.feature_extractor,

@@ -29,7 +29,7 @@ logger = logging.get_logger(__name__)
 
 
 @requires(backends=("torch",))
-class StreamVADMistralFeatureExtractor(SequenceFeatureExtractor):
+class SenseNovaLiveFeatureExtractor(SequenceFeatureExtractor):
     """The official Voxtral Realtime log-Mel frontend under a custom class name."""
 
     model_input_names = ["input_features", "attention_mask"]
@@ -188,7 +188,7 @@ class StreamVADMistralFeatureExtractor(SequenceFeatureExtractor):
         return BatchFeature(data=data, tensor_type=return_tensors)
 
 
-StreamVADMistralFeatureExtractor.register_for_auto_class("AutoFeatureExtractor")
+SenseNovaLiveFeatureExtractor.register_for_auto_class("AutoFeatureExtractor")
 
 
-__all__ = ["StreamVADMistralFeatureExtractor"]
+__all__ = ["SenseNovaLiveFeatureExtractor"]

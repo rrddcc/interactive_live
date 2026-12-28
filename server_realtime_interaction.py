@@ -834,7 +834,7 @@ async def realtime_endpoint(websocket: WebSocket) -> None:
                     await task
 
 
-app = FastAPI(title="StreamVAD ASR + LLM Realtime Server")
+app = FastAPI(title="SenseNova-Live ASR + LLM Realtime Server")
 app.add_api_route("/", frontend, methods=["GET"], include_in_schema=False)
 app.add_api_route(
     "/prompt-options", prompt_options, methods=["GET"], include_in_schema=False,

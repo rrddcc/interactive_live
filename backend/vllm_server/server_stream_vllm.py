@@ -45,7 +45,7 @@ from backend.vllm_server.vllm_session import VLLMRuntime, VLLMStreamSession
 DEVICE = "cuda:0"
 DTYPE = "bfloat16"
 GPU_MEMORY_UTILIZATION_ENV = (
-    "STREAM_VAD_MISTRAL_125HZ_QWEN35_VLLM_GPU_MEMORY_UTILIZATION"
+    "SenseNovaLive_VLLM_GPU_MEMORY_UTILIZATION"
 )
 GPU_MEMORY_UTILIZATION = float(os.environ.get(GPU_MEMORY_UTILIZATION_ENV, "0.75"))
 
@@ -146,14 +146,14 @@ async def _realtime_endpoint(websocket: WebSocket) -> None:
 
 
 app = FastAPI(
-    title="StreamVADMistralQwen35 Realtime Server",
+    title="SenseNova-Live Realtime Server",
     lifespan=_lifespan,
 )
 mount_realtime(app, _realtime_endpoint)
 
 
 def main() -> None:
-    args = parse_serve_args("Start the StreamVADMistralQwen35 vLLM realtime server.")
+    args = parse_serve_args("Start the SenseNova-Live vLLM realtime server.")
     existing = os.environ.get("PYTHONPATH", "")
     os.environ["PYTHONPATH"] = (
         str(_REPO_ROOT)

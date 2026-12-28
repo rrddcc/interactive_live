@@ -13,10 +13,10 @@
 # limitations under the License.
 #
 # The audio processing and streaming implementation is copied from the
-# StreamVADMistral Qwen2.5-Omni processor and pruned to its audio-only path.
+# SenseNova-Live Qwen2.5-Omni processor and pruned to its audio-only path.
 # Only the tokenizer is changed to Qwen3.5.
 
-"""Qwen3.5 tokenizer plus the StreamVADMistral Voxtral audio processor."""
+"""Qwen3.5 tokenizer plus the SenseNova-Live Voxtral audio processor."""
 
 from dataclasses import dataclass
 import math
@@ -32,8 +32,8 @@ from transformers.tokenization_utils_base import (
     TextInput,
 )
 
-from .feature_extraction_stream_vad_mistral import (
-    StreamVADMistralFeatureExtractor,
+from .feature_extraction_SenseNovaLive import (
+    SenseNovaLiveFeatureExtractor,
 )
 
 
@@ -57,7 +57,7 @@ class _StreamingAudioState:
     stream_finished: bool = False
 
 
-class StreamVADMistralQwen35ProcessorKwargs(ProcessingKwargs, total=False):
+class SenseNovaLiveProcessorKwargs(ProcessingKwargs, total=False):
     _defaults = {
         "text_kwargs": {
             "padding": False,
@@ -72,10 +72,10 @@ class StreamVADMistralQwen35ProcessorKwargs(ProcessingKwargs, total=False):
     }
 
 
-class StreamVADMistralQwen35Processor(ProcessorMixin):
-    """Audio-only copy of StreamVADMistralProcessor with a Qwen3.5 tokenizer."""
+class SenseNovaLiveProcessor(ProcessorMixin):
+    """Audio-only copy of SenseNovaLiveProcessor with a Qwen3.5 tokenizer."""
 
-    valid_processor_kwargs = StreamVADMistralQwen35ProcessorKwargs
+    valid_processor_kwargs = SenseNovaLiveProcessorKwargs
     audio_adapter_downsample_factor = 2
     audio_encoder_stride = 4
 
@@ -95,10 +95,10 @@ class StreamVADMistralQwen35Processor(ProcessorMixin):
             chat_template=chat_template,
         )
         if self.feature_extractor.__class__.__name__ != (
-            "StreamVADMistralFeatureExtractor"
+            "SenseNovaLiveFeatureExtractor"
         ):
             raise TypeError(
-                "feature_extractor must be StreamVADMistralFeatureExtractor, "
+                "feature_extractor must be SenseNovaLiveFeatureExtractor, "
                 f"got {type(self.feature_extractor).__name__}."
             )
         if audio_tokens_per_chunk is not None and (
@@ -583,7 +583,7 @@ class StreamVADMistralQwen35Processor(ProcessorMixin):
         audio: AudioInput | None = None,
         is_streaming: bool = False,
         is_first_audio_chunk: bool = True,
-        **kwargs: Unpack[StreamVADMistralQwen35ProcessorKwargs],
+        **kwargs: Unpack[SenseNovaLiveProcessorKwargs],
     ) -> BatchFeature:
         if not is_streaming and not is_first_audio_chunk:
             raise ValueError(
@@ -593,7 +593,7 @@ class StreamVADMistralQwen35Processor(ProcessorMixin):
             raise ValueError("You need to specify text or audio input.")
 
         output_kwargs = self._merge_kwargs(
-            StreamVADMistralQwen35ProcessorKwargs,
+            SenseNovaLiveProcessorKwargs,
             tokenizer_init_kwargs=self.tokenizer.init_kwargs,
             **kwargs,
         )
@@ -681,20 +681,13 @@ class StreamVADMistralQwen35Processor(ProcessorMixin):
         )
 
 
-StreamVADMistralQwen35Processor.register_for_auto_class("AutoProcessor")
-
-# Compatibility aliases for copied scripts.
-StreamVADMistralProcessor = StreamVADMistralQwen35Processor
-StreamVADMistralProcessorKwargs = StreamVADMistralQwen35ProcessorKwargs
-
+SenseNovaLiveProcessor.register_for_auto_class("AutoProcessor")
 
 __all__ = [
     "AUDIO_BOS_TOKEN",
     "AUDIO_EOS_TOKEN",
     "AUDIO_SPECIAL_TOKENS",
     "AUDIO_TOKEN",
-    "StreamVADMistralProcessor",
-    "StreamVADMistralProcessorKwargs",
-    "StreamVADMistralQwen35Processor",
-    "StreamVADMistralQwen35ProcessorKwargs",
+    "SenseNovaLiveProcessor",
+    "SenseNovaLiveProcessorKwargs",
 ]
